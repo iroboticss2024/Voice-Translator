@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Voice Translator AI</title>
+  <style>
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      background: linear-gradient(to right, #0f2027, #203a43, #2c5364);
+      color: #00ffcc;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .container {
+      background: #011d2a;
+      border: 2px solid #00ffcc;
+      border-radius: 10px;
+      padding: 2rem;
+      width: 95%;
+      max-width: 850px;
+      box-shadow: 0 0 20px #00ffcc55;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px dashed #00ffcc;
+      padding-bottom: 0.5rem;
+    }
+
+    textarea {
+      width: 100%;
+      height: 100px;
+      background: #001f2e;
+      color: #00ffcc;
+      border: 1px solid #00ffcc;
+      border-radius: 5px;
+      padding: 10px;
+      font-size: 1rem;
+    }
+
+    .word-count {
+      text-align: right;
+      font-size: 0.9rem;
+      color: #00ffccaa;
+      margin-top: 5px;
+    }
+
+    .languages {
+      margin-top: 1.5rem;
+    }
+
+    .languages h3 {
+      margin-bottom: 0.5rem;
+      font-size: 1.1rem;
+      border-bottom: 1px dashed #00ffcc;
+      padding-bottom: 0.3rem;
+    }
+
+    .language-options {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 0.5rem;
+    }
+
+    .language-options label {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.95rem;
+    }
+
+    button {
+      margin-top: 1.2rem;
+      padding: 10px 20px;
+      background: #00ffcc;
+      color: #001f2e;
+      border: none;
+      border-radius: 5px;
+      font-weight: bold;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    button:hover {
+      background-color: #00c2a6;
+    }
+
+    .checkbox-row {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+    }
+
+    .output {
+      margin-top: 2rem;
+      border-top: 1px dashed #00ffcc;
+      padding-top: 1rem;
+    }
+
+    .card {
+      background: #012733;
+      border: 1px solid #00ffcc;
+      border-radius: 6px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .inline {
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    audio {
+      margin-top: 0.5rem;
+      width: 100%;
+    }
+
+    .danger {
+      background: #ff4444 !important;
+      color: #fff !important;
+      margin-left: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🤖 Voice Translator AI</h1>
+
+    <textarea id="text" placeholder="Enter your text here (max 250 words)..."></textarea>
+    <div class="word-count" id="wordCount">0/250 words</div>
+
+    <div class="languages">
+      <h3>Select Languages</h3>
+      <div class="language-options" id="langs"></div>
+    </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="myOnly" /> Show only my history
+    </label>
+
+    <button onclick="submitText()">🔊 Translate & Generate Audio</button>
+    <button onclick="loadHistory()">📜 View History</button>
+
+    <div class="output" id="output"></div>
+  </div>
+
+  <script>
+    const userId = "user123";
+
+    // Live word counter
+    const textarea = document.getElementById("text");
+    const wordCountDisplay = document.getElementById("wordCount");
+
+    textarea.addEventListener("input", () => {
+      const count = textarea.value.trim().split(/\s+/).filter(Boolean).length;
+      wordCountDisplay.textContent = `${count}/250 words`;
+    });
+
+    // Load available languages from server
+    async function loadLanguages() {
+      try {
+        const res = await fetch("/languages");
+        const langs = await res.json();
+        const container = document.getElementById("langs");
+        container.innerHTML = "";
+        for (const [code, name] of Object.entries(langs)) {
+          const label = document.createElement("label");
+          label.innerHTML = `<input type="checkbox" value="${code}" /> ${name}`;
+          container.appendChild(label);
+        }
+      } catch (err) {
+        console.error("Language loading failed", err);
+      }
+    }
+
+    // Submit entered text for translation
+    async function submitText() {
+      const text = document.getElementById("text").value.trim();
+      const selected = Array.from(document.querySelectorAll("#langs input:checked")).map(cb => cb.value);
+
+      if (!text) return alert("Please enter text.");
+      if (selected.length === 0) return alert("Select at least one language.");
+
+      const res = await fetch("/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, languages: selected, user_id: userId })
+      });
+
+      const data = await res.json();
+      showResults(data);
+    }
+
+    // Load history from server
+    async function loadHistory() {
+      const onlyMine = document.getElementById("myOnly").checked;
+      const url = onlyMine ? `/history?user_id=${userId}` : "/history";
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        showResults(data);
+      } catch (err) {
+        alert("History loading failed.");
+        console.error(err);
+      }
+    }
+
+    // Delete audio record
+    async function deleteAudio(url) {
+      if (!confirm("Delete this translation and audio?")) return;
+      const res = await fetch("/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audio_url: url, user_id: userId })
+      });
+
+      const data = await res.json();
+      if (data.error) alert(data.error);
+      else alert(data.message || "Deleted");
+      loadHistory();
+    }
+
+    // Display results
+    function showResults(data) {
+      const out = document.getElementById("output");
+      out.innerHTML = "";
+      if (data.length === 0) {
+        out.innerHTML = "<p>No records found.</p>";
+        return;
+      }
+      data.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `<strong>${item.language}</strong>: ${item.translated_text}`;
+        const wrapper = document.createElement("div");
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.src = item.audio_url;
+        audio.className = "inline";
+        wrapper.appendChild(audio);
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "❌ Delete";
+        delBtn.className = "danger inline";
+        delBtn.onclick = () => deleteAudio(item.audio_url);
+        wrapper.appendChild(delBtn);
+        card.appendChild(wrapper);
+        out.appendChild(card);
+      });
+    }
+
+    loadLanguages();
+  </script>
+</body>
+</html>
